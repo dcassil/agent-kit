@@ -44,6 +44,9 @@ This keeps one coordinator responsible for integration so concurrent agents don'
 4. **Write fully self-contained task prompts.** Each dispatched agent gets: the exact plan
    file + task number, the specific files to create/edit, the acceptance criteria, and the
    explicit "no git, no verification" constraint. Assume it knows nothing else.
+   Also give it the **design budget**: the layer each new file belongs to, the repo's
+   file-size and complexity limits, and "no new cross-package or cross-domain import that the
+   task does not name".
 
 5. **Dispatch and monitor.** As the **sole writer of Jira labels + status**, for each leaf
    ticket you hand to a worker: first ensure it's **on the board, not the backlog** — a ticket
@@ -55,8 +58,20 @@ This keeps one coordinator responsible for integration so concurrent agents don'
    completion notifications also fire automatically). Workers never touch Jira.
 
 6. **Integrate each wave.** When a wave completes, run lint / typecheck / build, fix or
-   re-dispatch anything broken, then commit the wave to **your feature branch** (in your
-   worktree). Only the orchestrator touches git.
+   re-dispatch anything broken, then do the **architecture check** below, then commit the wave
+   to **your feature branch** (in your worktree). Only the orchestrator touches git.
+
+   **Architecture check (a few minutes, from `git status` and `git diff --stat`).** Passing
+   lint does not show that independently written files fit together. Before committing:
+   - **New files:** each one sits in the layer and folder the plan named. Anything else is
+     moved or justified in the commit message.
+   - **New imports across packages or domains:** each one was named in the task, or you can
+     say in one line why it is needed. No import from a lower layer up into a higher one.
+   - **No new import cycle,** including type-only ones — a type shared by two files goes in
+     its own file.
+   - **No rule met by reformatting** (collapsing lines to pass a size limit, moving code to
+     dodge a threshold). Fix the structure or raise it with the human.
+   Re-dispatch what fails. Keep this proportionate: it is a read of the diff, not an audit.
 
 7. **Merge to the integration branch from a dedicated throwaway checkout — never the shared
    tree.** When the branch is done and green, merge it into the integration branch (`develop`)
@@ -106,6 +121,8 @@ This keeps one coordinator responsible for integration so concurrent agents don'
 - Disjoint files → parallel; shared files → serial. When unsure, serialize.
 - Keep the work-log authoritative; update claims as waves start and finish.
 - Verification is the orchestrator's job, run once per wave, never inside a racing agent.
+- Green gates are not the acceptance bar on their own: every wave also passes the architecture
+  check in step 6 before it is committed.
 
 ## Project conventions
 
